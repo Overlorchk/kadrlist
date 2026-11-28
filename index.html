@@ -65,7 +65,7 @@ let online=[], networkState='', requestNumber=0;
 const normalize=s=>String(s||'').toLocaleLowerCase('uk').normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 
 const multilingualNames={
-  breakingbad:['Breaking Bad','Во все тяжкие','В усі тяжкі','Пуститися берега'],
+  breakingbad:['Breaking Bad','Во все тяжкие','В всі тяжки','В усі тяжкі','Пуститися берега'],
   interstellar:['Interstellar','Интерстеллар'], inception:['Inception','Начало'], titanic:['Titanic','Титаник'],
   homealone:['Home Alone','Один дома','Сам вдома'], matrix:['The Matrix','Матрица'],
   strangerthings:['Stranger Things','Очень странные дела','Дуже дивні справи'],
@@ -176,7 +176,7 @@ function render(){
  }
  if(state.page==='catalog'){
   const results=unique([...items,...online].filter(it=>(state.format==='Усе'||it.format===state.format)&&(state.genre==='Усі жанри'||it.genre===state.genre)&&(state.limit==='Будь-яка'||(it.minutes&&it.minutes<=Number(state.limit)))&&matches(it,state.q)));
-  content='<h1>Каталог</h1><form id="search" class="row"><input type="search" name="query" aria-label="Пошук за назвою" placeholder="Назва українською, російською або англійською" value="'+safe(state.q)+'"><button class="btn">Знайти</button><button class="btn" type="button" data-filter>Фільтри</button></form><div class="tabs">'+['Усе','Фільми','Серіали','Аніме'].map(v=>'<button class="btn '+(v===state.format?'active':'')+'" data-format="'+v+'">'+v+'</button>').join('')+'</div><p class="muted">Знайдено: '+results.length+(state.genre==='Усі жанри'?'':' · '+state.genre)+(state.limit==='Будь-яка'?'':' · До '+state.limit+' хв')+'</p>'+(networkState?'<p class="muted" role="status">'+networkState+'</p>':'')+(results.length?grid(results):networkState.startsWith('Шукаємо')?'':'<section class="panel"><h2>Нічого не знайдено</h2><p>Зміни умови пошуку або скинь фільтри.</p><button class="btn primary" data-reset>Скинути фільтри</button></section>')+'<dialog><form id="filter"><h2>Фільтри</h2>'+fields()+'<div class="row"><button class="btn" type="button" data-reset>Скинути</button><button class="btn primary">Застосувати</button></div><button class="btn" type="button" data-close>Закрити</button></form></dialog>';
+  content='<h1>Каталог</h1><p class="muted">Пошук у Вікіпедії та TVmaze. Результати з’являються під час введення.</p><form id="search" class="row"><input type="text" role="searchbox" inputmode="search" maxlength="120" name="query" aria-label="Пошук за назвою" placeholder="Назва українською, російською або англійською" value="'+safe(state.q)+'"><button class="btn">Знайти</button><button class="btn" type="button" data-filter>Фільтри</button></form><div class="tabs">'+['Усе','Фільми','Серіали','Аніме'].map(v=>'<button class="btn '+(v===state.format?'active':'')+'" data-format="'+v+'">'+v+'</button>').join('')+'</div><p class="muted">Знайдено: '+results.length+(state.genre==='Усі жанри'?'':' · '+state.genre)+(state.limit==='Будь-яка'?'':' · До '+state.limit+' хв')+'</p>'+(networkState?'<p class="muted" role="status">'+networkState+'</p>':'')+(results.length?grid(results):networkState.startsWith('Шукаємо')?'':'<section class="panel"><h2>Нічого не знайдено</h2><p>Зміни умови пошуку або скинь фільтри.</p><button class="btn primary" data-reset>Скинути фільтри</button></section>')+'<dialog><form id="filter"><h2>Фільтри</h2>'+fields()+'<div class="row"><button class="btn" type="button" data-reset>Скинути</button><button class="btn primary">Застосувати</button></div><button class="btn" type="button" data-close>Закрити</button></form></dialog>';
  }
  if(state.page==='collection'){
   content='<section class="hero"><h1>До 100 хвилин</h1><p>Фільми, які можна подивитися за один вечір.</p></section><h2>Тайтли добірки</h2>'+grid(items.filter(i=>i.format==='Фільми'&&i.minutes<=100))+'<div class="row"><button class="btn" data-go="catalog">Відкрити каталог</button></div>';
@@ -198,7 +198,10 @@ function render(){
  if(state.page==='confirm'){
   content='<section class="panel"><h1>План Плюс</h1><p>Вибрано пробний період на 14 днів.</p><p class="muted">Після нього: '+(state.period==='year'?'699 грн на рік':'79 грн на місяць')+'. Це демонстраційний екран.</p><button class="btn primary" data-go="profile">До профілю</button></section>';
  }
+ const focused=view.querySelector('#search input:focus');
+ const cursor=focused?{value:focused.value,start:focused.selectionStart,end:focused.selectionEnd}:null;
  view.innerHTML=(state.notice?'<div class="notice" role="status">'+safe(state.notice)+(state.undo?' <button class="btn" data-undo>Скасувати</button>':'')+'</div>':'')+content;
+ if(cursor){const field=view.querySelector('#search input');if(field){field.value=cursor.value;field.focus({preventScroll:true});field.setSelectionRange(cursor.start,cursor.end);}}
 }
 function change(id,value,notice){
  state.undo={id,old:library[id]};
@@ -208,12 +211,25 @@ function change(id,value,notice){
 function filters(form){
  const data=new FormData(form); state.format=data.get('format'); state.genre=data.get('genre'); state.limit=data.get('limit');
 }
+let searchTimer;
+function setSearchQuery(value){state.q=String(value||'').trim().slice(0,120);state.format='Усе';state.genre='Усі жанри';state.limit='Будь-яка';}
+document.addEventListener('input',event=>{
+ if(!event.target.matches('#search input'))return;
+ clearTimeout(searchTimer);
+ setSearchQuery(event.target.value);
+ requestNumber++;
+ online=[];
+ const query=state.q;
+ networkState=query.length>=2?'Шукаємо в інтернеті…':'';
+ render();
+ if(query.length>=2)searchTimer=setTimeout(()=>{if(state.page==='catalog'&&state.q===query)searchOnline(query);},420);
+});
 document.addEventListener('submit',event=>{
  const form=event.target;
  if(!['pick','filter','search'].includes(form.id))return;
  event.preventDefault();
  if(form.id==='pick'){filters(form);state.q='';go('catalog');}
- if(form.id==='search'){state.q=new FormData(form).get('query').trim().slice(0,120);state.format='Усе';state.genre='Усі жанри';state.limit='Будь-яка';searchOnline(state.q);}
+ if(form.id==='search'){clearTimeout(searchTimer);setSearchQuery(new FormData(form).get('query'));searchOnline(state.q);}
  if(form.id==='filter'){filters(form);render();}
 });
 document.addEventListener('change',e=>{if(e.target.id==='region')state.region=e.target.value;});
