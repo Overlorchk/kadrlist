@@ -120,11 +120,36 @@ async function maze(q){
   const results=await getJSON('https://api.tvmaze.com/search/shows?q='+encodeURIComponent(q));
   return results.slice(0,10).filter(({show})=>matches({name:show.name},q)).map(({show},i)=>({id:'tvmaze-'+Number(show.id),name:safe(show.name),format:show.type==='Anime'?'Аніме':'Серіали',genre:'',minutes:show.averageRuntime||show.runtime||null,meta:(show.type==='Anime'?'Аніме':'Серіал')+(show.premiered?' · '+safe(show.premiered.slice(0,4)):'')+' · TVmaze',desc:'Відкрий картку у TVmaze для опису та списку епізодів.',source:'https://www.tvmaze.com/shows/'+Number(show.id),sourceName:'TVmaze',...art(i)}));
 }
+
+async function cinemeta(query,type,alias){
+  const isId=/^tt\d{7,12}$/i.test(query);
+  const root='https://v3-cinemeta.strem.io';
+  let rows;
+  if(isId){
+    const response=await getJSON(root+'/meta/'+type+'/'+query.toLowerCase()+'.json');
+    rows=response.meta?[response.meta]:[];
+  }else{
+    const response=await getJSON(root+'/catalog/'+type+'/top/search='+encodeURIComponent(query)+'.json');
+    rows=Array.isArray(response.metas)?response.metas:[];
+  }
+  return rows.slice(0,16).flatMap((entry,i)=>{
+    const id=String(entry.imdb_id||entry.id||'');
+    const name=String(entry.name||'').trim();
+    if(!/^tt\d{7,12}$/.test(id)||!name||(!isId&&!matches({name},query)))return [];
+    const year=String(entry.releaseInfo||entry.year||'').match(/\b(?:18|19|20)\d{2}\b/)?.[0];
+    const genre=(Array.isArray(entry.genres)?entry.genres:[]).map(value=>String(value).toLowerCase());
+    const format=type==='movie'?'Фільми':genre.includes('anime')?'Аніме':'Серіали';
+    const runtime=String(entry.runtime||'').match(/^\d{1,3}(?=\s*(?:min|$))/i)?.[0];
+    return [{id:'imdb-'+id,name:safe(name),alias:safe(isId?id:alias!==query?alias:''),format,genre:genre.includes('comedy')?'Комедія':genre.includes('adventure')?'Пригоди':'',minutes:runtime?Number(runtime):null,meta:(format==='Фільми'?'Фільм':format==='Аніме'?'Аніме':'Серіал')+(year?' · '+year:'')+' · Cinemeta',desc:'Докладні відомості про тайтл можна відкрити в IMDb.',source:'https://www.imdb.com/title/'+id+'/',sourceName:'IMDb',...art(i)}];
+  });
+}
+
 async function searchOnline(query){
   const version=++requestNumber;online=[];
   networkState=query?'Шукаємо українською, російською та англійською…':'';
   render();if(!query)return;
-  let results=await Promise.allSettled([wiki(query,'uk'),wiki(query,'ru'),wiki(preferredTitle(query),'en'),maze(preferredTitle(query))]);
+  const canonical=preferredTitle(query);
+  let results=await Promise.allSettled([wiki(query,'uk'),wiki(query,'ru'),cinemeta(canonical,'movie',query),cinemeta(canonical,'series',query),wiki(canonical,'en'),maze(canonical)]);
   if(version!==requestNumber||state.q!==query)return;
   const words=normalize(query).split(' ');
   if(words.length>2&&!items.some(item=>matches(item,query))&&!results.some(r=>r.status==='fulfilled'&&r.value.length)){
@@ -176,7 +201,7 @@ function render(){
  }
  if(state.page==='catalog'){
   const results=unique([...items,...online].filter(it=>(state.format==='Усе'||it.format===state.format)&&(state.genre==='Усі жанри'||it.genre===state.genre)&&(state.limit==='Будь-яка'||(it.minutes&&it.minutes<=Number(state.limit)))&&matches(it,state.q)));
-  content='<h1>Каталог</h1><p class="muted">Пошук у Вікіпедії та TVmaze. Результати з’являються під час введення.</p><form id="search" class="row"><input type="text" role="searchbox" inputmode="search" maxlength="120" name="query" aria-label="Пошук за назвою" placeholder="Назва українською, російською або англійською" value="'+safe(state.q)+'"><button class="btn">Знайти</button><button class="btn" type="button" data-filter>Фільтри</button></form><div class="tabs">'+['Усе','Фільми','Серіали','Аніме'].map(v=>'<button class="btn '+(v===state.format?'active':'')+'" data-format="'+v+'">'+v+'</button>').join('')+'</div><p class="muted">Знайдено: '+results.length+(state.genre==='Усі жанри'?'':' · '+state.genre)+(state.limit==='Будь-яка'?'':' · До '+state.limit+' хв')+'</p>'+(networkState?'<p class="muted" role="status">'+networkState+'</p>':'')+(results.length?grid(results):networkState.startsWith('Шукаємо')?'':'<section class="panel"><h2>Нічого не знайдено</h2><p>Зміни умови пошуку або скинь фільтри.</p><button class="btn primary" data-reset>Скинути фільтри</button></section>')+'<dialog><form id="filter"><h2>Фільтри</h2>'+fields()+'<div class="row"><button class="btn" type="button" data-reset>Скинути</button><button class="btn primary">Застосувати</button></div><button class="btn" type="button" data-close>Закрити</button></form></dialog>';
+  content='<h1>Каталог</h1><p class="muted">Пошук у Cinemeta, Вікіпедії та TVmaze. Введи назву або код IMDb.</p><form id="search" class="row"><input type="text" role="searchbox" inputmode="search" maxlength="120" name="query" aria-label="Пошук за назвою" placeholder="Назва українською, російською або англійською" value="'+safe(state.q)+'"><button class="btn">Знайти</button><button class="btn" type="button" data-filter>Фільтри</button></form><div class="tabs">'+['Усе','Фільми','Серіали','Аніме'].map(v=>'<button class="btn '+(v===state.format?'active':'')+'" data-format="'+v+'">'+v+'</button>').join('')+'</div><p class="muted">Знайдено: '+results.length+(state.genre==='Усі жанри'?'':' · '+state.genre)+(state.limit==='Будь-яка'?'':' · До '+state.limit+' хв')+'</p>'+(networkState?'<p class="muted" role="status">'+networkState+'</p>':'')+(results.length?grid(results):networkState.startsWith('Шукаємо')?'':'<section class="panel"><h2>Нічого не знайдено</h2><p>Зміни умови пошуку або скинь фільтри.</p><button class="btn primary" data-reset>Скинути фільтри</button></section>')+'<dialog><form id="filter"><h2>Фільтри</h2>'+fields()+'<div class="row"><button class="btn" type="button" data-reset>Скинути</button><button class="btn primary">Застосувати</button></div><button class="btn" type="button" data-close>Закрити</button></form></dialog>';
  }
  if(state.page==='collection'){
   content='<section class="hero"><h1>До 100 хвилин</h1><p>Фільми, які можна подивитися за один вечір.</p></section><h2>Тайтли добірки</h2>'+grid(items.filter(i=>i.format==='Фільми'&&i.minutes<=100))+'<div class="row"><button class="btn" data-go="catalog">Відкрити каталог</button></div>';
