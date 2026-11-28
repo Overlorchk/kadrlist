@@ -45,7 +45,7 @@ dialog::backdrop{background:#0009}
 <header><button class="brand" data-go="home"><span aria-hidden="true">▶</span>Кадрліст</button><button class="btn" data-go="catalog">Пошук</button></header>
 <main id="view"></main>
 <nav class="nav" aria-label="Основна навігація">
-<button data-go="home">Головна</button><button data-go="catalog" aria-current="page">Каталог</button><button data-go="saved">На потім</button><button data-go="profile">Профіль</button>
+<button data-go="home" aria-current="page">Головна</button><button data-go="catalog">Каталог</button><button data-go="saved">На потім</button><button data-go="profile">Профіль</button>
 </nav>
 </div><script>
 const items=[
@@ -63,19 +63,55 @@ const external=new Map();
 try { for(const item of JSON.parse(localStorage.getItem('kadrlist-details-v1')||'[]')) external.set(item.id,item); } catch {}
 let online=[], networkState='', requestNumber=0;
 const normalize=s=>String(s||'').toLocaleLowerCase('uk').normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-function matches(item,q){const hay=normalize(item.name+' '+(item.alias||''));return normalize(q).split(' ').every(word=>hay.includes(word));}
+
+const multilingualNames={
+  breakingbad:['Breaking Bad','Во все тяжкие','В усі тяжкі','Пуститися берега'],
+  interstellar:['Interstellar','Интерстеллар'], inception:['Inception','Начало'], titanic:['Titanic','Титаник'],
+  homealone:['Home Alone','Один дома','Сам вдома'], matrix:['The Matrix','Матрица'],
+  strangerthings:['Stranger Things','Очень странные дела','Дуже дивні справи'],
+  got:['Game of Thrones','Игра престолов'], wednesday:['Wednesday','Уэнсдей','Уэнздей'],
+  friends:['Friends','Друзья'], sherlock:['Sherlock','Шерлок'], dune:['Dune','Дюна'],
+  aot:['Attack on Titan','Атака титанов','Вторжение титанов'], deathnote:['Death Note','Тетрадь смерти'],
+  onepiece:['One Piece','Ван Пис'], darkknight:['The Dark Knight','Тёмный рыцарь','Темный рыцарь'],
+  bettercallsaul:['Better Call Saul','Лучше звоните Солу'], office:['The Office','Офис'],
+  house:['House M.D.','Доктор Хаус'], peaky:['Peaky Blinders','Острые козырьки']
+};
+items.push(...[
+ ['darkknight','Темний лицар','Фільми',152],['bettercallsaul','Краще подзвоніть Солу','Серіали',null],
+ ['office','Офіс','Серіали',null],['house','Доктор Хаус','Серіали',null],['peaky','Гострі картузи','Серіали',null]
+].map(([id,name,format,minutes],i)=>({id,name,format,minutes,genre:'',meta:(format==='Фільми'?'Фільм':'Серіал')+(minutes?' · '+minutes+' хв':''),desc:'Оригінальна назва: '+multilingualNames[id][0]+'.',...art(i)})));
+function searchWords(value){return normalize(value).replace(/[ёє]/g,'е').replace(/[иіїы]/g,'и').replace(/ґ/g,'г').split(' ').filter(Boolean);}
+function closeWord(a,b){
+ if(a===b||a.length>=3&&b.startsWith(a))return true;
+ if(a.length<5||Math.abs(a.length-b.length)>1)return false;
+ if(a.length===b.length){let count=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])count++;return count===1;}
+ if(a.length>b.length)[a,b]=[b,a];
+ let i=0,j=0,skipped=false;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;}else if(skipped)return false;else{skipped=true;j++;}}
+ return true;
+}
+function matches(item,q){
+ const query=searchWords(q);if(!query.length)return true;
+ const names=[item.name,item.alias,...(multilingualNames[item.id]||[])];
+ return names.some(name=>{const words=searchWords(name);return query.every(word=>words.some(candidate=>closeWord(word,candidate)));});
+}
+function preferredTitle(q){
+ const needle=searchWords(q).join(' ');
+ const exact=items.find(item=>multilingualNames[item.id]?.some(alias=>searchWords(alias).join(' ')===needle));
+ return exact?multilingualNames[exact.id][0]:q;
+}
+
 function getTitle(id){return items.find(item=>item.id===id)||external.get(id);}
 function unique(list){const names=new Set();return list.filter(item=>{const key=normalize(item.name.replace(/\s*\([^)]*\)\s*$/,''));if(names.has(key))return false;names.add(key);return true;});}
 async function getJSON(url){const response=await fetch(url,{signal:AbortSignal.timeout(6500)});if(!response.ok)throw Error('Catalog request failed');return response.json();}
 async function wiki(q,lang){
-  const media=lang==='uk'?'(фільм OR серіал OR аніме)':'(film OR television OR anime)';
+  const media=lang==='uk'?'(фільм OR серіал OR аніме)':lang==='ru'?'(фильм OR сериал OR аниме)':'(film OR television OR anime)';
   const params=new URLSearchParams({origin:'*',action:'query',format:'json',formatversion:'2',generator:'search',gsrsearch:q+' '+media,gsrnamespace:'0',gsrlimit:'16',prop:'extracts',exintro:'1',explaintext:'1',exchars:'460',exlimit:'max'});
   const data=await getJSON('https://'+lang+'.wikipedia.org/w/api.php?'+params);
   if(data.error)throw Error('Wikipedia query failed');
   return (data.query?.pages||[]).sort((a,b)=>a.index-b.index).flatMap((page,i)=>{
     const name=String(page.title||'');const intro=String(page.extract||'').slice(0,400);const identity=name+' '+intro;
-    const anime=/аніме|anime/i.test(identity), series=/телесеріал|серіал|television series|tv series|web series|miniseries/i.test(identity), film=/фільм|кінострічк|\bfilm\b|\bmovie\b/i.test(identity);
-    if(!matches({name},q)||(!anime&&!series&&!film)||/значення\)|disambiguation\)|list of|список /i.test(name))return [];
+    const anime=/аніме|аниме|anime/i.test(identity), series=/телесеріал|серіал|телесериал|сериал|television series|tv series|web series|miniseries/i.test(identity), film=/фільм|фильм|кінострічк|кинокартин|\bfilm\b|\bmovie\b/i.test(identity);
+    if(!matches({name},q)||(!anime&&!series&&!film)||/значення\)|disambiguation\)|значения\)|list of|список /i.test(name))return [];
     const format=anime?'Аніме':series?'Серіали':'Фільми';
     return [{id:'wiki-'+lang+'-'+Number(page.pageid),name:safe(name),format,genre:'',minutes:null,meta:(anime?'Аніме':series?'Серіал':'Фільм')+' · Вікіпедія',desc:'Деталі тайтлу доступні у статті Вікіпедії.',source:'https://'+lang+'.wikipedia.org/?curid='+Number(page.pageid),sourceName:'Вікіпедія',...art(i)}];
   });
@@ -86,9 +122,9 @@ async function maze(q){
 }
 async function searchOnline(query){
   const version=++requestNumber;online=[];
-  networkState=query?'Шукаємо у Вікіпедії та TVmaze…':'';
+  networkState=query?'Шукаємо українською, російською та англійською…':'';
   render();if(!query)return;
-  const results=await Promise.allSettled([wiki(query,'uk'),wiki(query,'en'),maze(query)]);
+  const results=await Promise.allSettled([wiki(query,'uk'),wiki(query,'ru'),wiki(preferredTitle(query),'en'),maze(preferredTitle(query))]);
   if(version!==requestNumber||state.q!==query)return;
   online=unique(results.flatMap(r=>r.status==='fulfilled'?r.value:[]));
   for(const item of online)external.set(item.id,item);
@@ -133,7 +169,7 @@ function render(){
  }
  if(state.page==='catalog'){
   const results=unique([...items,...online].filter(it=>(state.format==='Усе'||it.format===state.format)&&(state.genre==='Усі жанри'||it.genre===state.genre)&&(state.limit==='Будь-яка'||(it.minutes&&it.minutes<=Number(state.limit)))&&matches(it,state.q)));
-  content='<h1>Каталог</h1><form id="search" class="row"><input type="search" name="query" aria-label="Пошук за назвою" placeholder="Пошук за назвою" value="'+safe(state.q)+'"><button class="btn">Знайти</button><button class="btn" type="button" data-filter>Фільтри</button></form><div class="tabs">'+['Усе','Фільми','Серіали','Аніме'].map(v=>'<button class="btn '+(v===state.format?'active':'')+'" data-format="'+v+'">'+v+'</button>').join('')+'</div><p class="muted">Знайдено: '+results.length+(state.genre==='Усі жанри'?'':' · '+state.genre)+(state.limit==='Будь-яка'?'':' · До '+state.limit+' хв')+'</p>'+(networkState?'<p class="muted" role="status">'+networkState+'</p>':'')+(results.length?grid(results):networkState.startsWith('Шукаємо')?'':'<section class="panel"><h2>Нічого не знайдено</h2><p>Зміни умови пошуку або скинь фільтри.</p><button class="btn primary" data-reset>Скинути фільтри</button></section>')+'<dialog><form id="filter"><h2>Фільтри</h2>'+fields()+'<div class="row"><button class="btn" type="button" data-reset>Скинути</button><button class="btn primary">Застосувати</button></div><button class="btn" type="button" data-close>Закрити</button></form></dialog>';
+  content='<h1>Каталог</h1><form id="search" class="row"><input type="search" name="query" aria-label="Пошук за назвою" placeholder="Назва українською, російською або англійською" value="'+safe(state.q)+'"><button class="btn">Знайти</button><button class="btn" type="button" data-filter>Фільтри</button></form><div class="tabs">'+['Усе','Фільми','Серіали','Аніме'].map(v=>'<button class="btn '+(v===state.format?'active':'')+'" data-format="'+v+'">'+v+'</button>').join('')+'</div><p class="muted">Знайдено: '+results.length+(state.genre==='Усі жанри'?'':' · '+state.genre)+(state.limit==='Будь-яка'?'':' · До '+state.limit+' хв')+'</p>'+(networkState?'<p class="muted" role="status">'+networkState+'</p>':'')+(results.length?grid(results):networkState.startsWith('Шукаємо')?'':'<section class="panel"><h2>Нічого не знайдено</h2><p>Зміни умови пошуку або скинь фільтри.</p><button class="btn primary" data-reset>Скинути фільтри</button></section>')+'<dialog><form id="filter"><h2>Фільтри</h2>'+fields()+'<div class="row"><button class="btn" type="button" data-reset>Скинути</button><button class="btn primary">Застосувати</button></div><button class="btn" type="button" data-close>Закрити</button></form></dialog>';
  }
  if(state.page==='collection'){
   content='<section class="hero"><h1>До 100 хвилин</h1><p>Фільми, які можна подивитися за один вечір.</p></section><h2>Тайтли добірки</h2>'+grid(items.filter(i=>i.format==='Фільми'&&i.minutes<=100))+'<div class="row"><button class="btn" data-go="catalog">Відкрити каталог</button></div>';
