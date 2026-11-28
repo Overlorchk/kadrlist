@@ -198,10 +198,20 @@ function render(){
  if(state.page==='confirm'){
   content='<section class="panel"><h1>План Плюс</h1><p>Вибрано пробний період на 14 днів.</p><p class="muted">Після нього: '+(state.period==='year'?'699 грн на рік':'79 грн на місяць')+'. Це демонстраційний екран.</p><button class="btn primary" data-go="profile">До профілю</button></section>';
  }
- const focused=view.querySelector('#search input:focus');
- const cursor=focused?{value:focused.value,start:focused.selectionStart,end:focused.selectionEnd}:null;
- view.innerHTML=(state.notice?'<div class="notice" role="status">'+safe(state.notice)+(state.undo?' <button class="btn" data-undo>Скасувати</button>':'')+'</div>':'')+content;
- if(cursor){const field=view.querySelector('#search input');if(field){field.value=cursor.value;field.focus({preventScroll:true});field.setSelectionRange(cursor.start,cursor.end);}}
+ const html=(state.notice?'<div class="notice" role="status">'+safe(state.notice)+(state.undo?' <button class="btn" data-undo>Скасувати</button>':'')+'</div>':'')+content;
+ const form=state.page==='catalog'?view.querySelector('#search'):null;
+ if(!form){view.innerHTML=html;return;}
+ const template=document.createElement('template');
+ template.innerHTML=html;
+ const newForm=template.content.querySelector('#search');
+ const field=form.elements.query;
+ if(document.activeElement!==field)field.value=newForm.elements.query.value;
+ for(const child of Array.from(view.childNodes))if(child!==form)child.remove();
+ let before=true;
+ for(const child of Array.from(template.content.childNodes)){
+  if(child===newForm){before=false;continue;}
+  if(before)view.insertBefore(child,form);else view.appendChild(child);
+ }
 }
 function change(id,value,notice){
  state.undo={id,old:library[id]};
