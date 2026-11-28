@@ -74,11 +74,11 @@ const multilingualNames={
   aot:['Attack on Titan','Атака титанов','Вторжение титанов'], deathnote:['Death Note','Тетрадь смерти'],
   onepiece:['One Piece','Ван Пис'], darkknight:['The Dark Knight','Тёмный рыцарь','Темный рыцарь'],
   bettercallsaul:['Better Call Saul','Лучше звоните Солу'], office:['The Office','Офис'],
-  house:['House M.D.','Доктор Хаус'], peaky:['Peaky Blinders','Острые козырьки']
+  house:['House M.D.','Доктор Хаус'], peaky:['Peaky Blinders','Острые козырьки'], fellowship:['The Lord of the Rings The Fellowship of the Ring','Властелин колец Братство кольца','Володар перснів Братерство персня']
 };
 items.push(...[
  ['darkknight','Темний лицар','Фільми',152],['bettercallsaul','Краще подзвоніть Солу','Серіали',null],
- ['office','Офіс','Серіали',null],['house','Доктор Хаус','Серіали',null],['peaky','Гострі картузи','Серіали',null]
+ ['fellowship','Володар перснів: Братерство персня','Фільми',178],['office','Офіс','Серіали',null],['house','Доктор Хаус','Серіали',null],['peaky','Гострі картузи','Серіали',null]
 ].map(([id,name,format,minutes],i)=>({id,name,format,minutes,genre:'',meta:(format==='Фільми'?'Фільм':'Серіал')+(minutes?' · '+minutes+' хв':''),desc:'Оригінальна назва: '+multilingualNames[id][0]+'.',...art(i)})));
 function searchWords(value){return normalize(value).replace(/[ёє]/g,'е').replace(/[иіїы]/g,'и').replace(/ґ/g,'г').split(' ').filter(Boolean);}
 function closeWord(a,b){
@@ -124,7 +124,14 @@ async function searchOnline(query){
   const version=++requestNumber;online=[];
   networkState=query?'Шукаємо українською, російською та англійською…':'';
   render();if(!query)return;
-  const results=await Promise.allSettled([wiki(query,'uk'),wiki(query,'ru'),wiki(preferredTitle(query),'en'),maze(preferredTitle(query))]);
+  let results=await Promise.allSettled([wiki(query,'uk'),wiki(query,'ru'),wiki(preferredTitle(query),'en'),maze(preferredTitle(query))]);
+  if(version!==requestNumber||state.q!==query)return;
+  const words=normalize(query).split(' ');
+  if(words.length>2&&!items.some(item=>matches(item,query))&&!results.some(r=>r.status==='fulfilled'&&r.value.length)){
+    const short=words.slice(-2).join(' ');
+    const extra=await Promise.allSettled(['uk','ru','en'].map(lang=>wiki(short,lang).then(list=>list.filter(item=>matches(item,query)))));
+    results=results.concat(extra);
+  }
   if(version!==requestNumber||state.q!==query)return;
   online=unique(results.flatMap(r=>r.status==='fulfilled'?r.value:[]));
   for(const item of online)external.set(item.id,item);
