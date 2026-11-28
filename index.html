@@ -101,7 +101,7 @@ function preferredTitle(q){
 }
 
 function getTitle(id){return items.find(item=>item.id===id)||external.get(id);}
-function unique(list){const names=new Set();return list.filter(item=>{const key=normalize(item.name.replace(/\s*\([^)]*\)\s*$/,''));if(names.has(key))return false;names.add(key);return true;});}
+function unique(list){const names=new Set();return list.filter(item=>{const key=item.format+'|'+normalize(item.name.replace(/\s*\([^)]*\)\s*$/,''));if(names.has(key))return false;names.add(key);return true;});}
 async function getJSON(url){const response=await fetch(url,{signal:AbortSignal.timeout(6500)});if(!response.ok)throw Error('Catalog request failed');return response.json();}
 async function wiki(q,lang){
   const media=lang==='uk'?'(фільм OR серіал OR аніме)':lang==='ru'?'(фильм OR сериал OR аниме)':'(film OR television OR anime)';
@@ -201,6 +201,7 @@ function render(){
  }
  if(state.page==='catalog'){
   const results=unique([...items,...online].filter(it=>(state.format==='Усе'||it.format===state.format)&&(state.genre==='Усі жанри'||it.genre===state.genre)&&(state.limit==='Будь-яка'||(it.minutes&&it.minutes<=Number(state.limit)))&&matches(it,state.q)));
+  if(state.q){const exact=normalize(preferredTitle(state.q));const rank=item=>normalize(item.name.replace(/\s*\([^)]*\)\s*$/,''))===exact?0:1;results.sort((a,b)=>rank(a)-rank(b));}
   content='<h1>Каталог</h1><p class="muted">Пошук у Cinemeta, Вікіпедії та TVmaze. Введи назву або код IMDb.</p><form id="search" class="row"><input type="text" role="searchbox" inputmode="search" maxlength="120" name="query" aria-label="Пошук за назвою" placeholder="Назва українською, російською або англійською" value="'+safe(state.q)+'"><button class="btn">Знайти</button><button class="btn" type="button" data-filter>Фільтри</button></form><div class="tabs">'+['Усе','Фільми','Серіали','Аніме'].map(v=>'<button class="btn '+(v===state.format?'active':'')+'" data-format="'+v+'">'+v+'</button>').join('')+'</div><p class="muted">Знайдено: '+results.length+(state.genre==='Усі жанри'?'':' · '+state.genre)+(state.limit==='Будь-яка'?'':' · До '+state.limit+' хв')+'</p>'+(networkState?'<p class="muted" role="status">'+networkState+'</p>':'')+(results.length?grid(results):networkState.startsWith('Шукаємо')?'':'<section class="panel"><h2>Нічого не знайдено</h2><p>Зміни умови пошуку або скинь фільтри.</p><button class="btn primary" data-reset>Скинути фільтри</button></section>')+'<dialog><form id="filter"><h2>Фільтри</h2>'+fields()+'<div class="row"><button class="btn" type="button" data-reset>Скинути</button><button class="btn primary">Застосувати</button></div><button class="btn" type="button" data-close>Закрити</button></form></dialog>';
  }
  if(state.page==='collection'){
