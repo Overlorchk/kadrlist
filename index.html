@@ -105,7 +105,7 @@ function unique(list){const names=new Set();return list.filter(item=>{const key=
 async function getJSON(url){const response=await fetch(url,{signal:AbortSignal.timeout(6500)});if(!response.ok)throw Error('Catalog request failed');return response.json();}
 async function wiki(q,lang){
   const media=lang==='uk'?'(фільм OR серіал OR аніме)':lang==='ru'?'(фильм OR сериал OR аниме)':'(film OR television OR anime)';
-  const params=new URLSearchParams({origin:'*',action:'query',format:'json',formatversion:'2',generator:'search',gsrsearch:q+' '+media,gsrnamespace:'0',gsrlimit:'16',prop:'extracts|pageimages|langlinks',piprop:'thumbnail',pithumbsize:'420',pilicense:'any',lllang:lang==='en'?'uk':'en',exintro:'1',explaintext:'1',exchars:'460',exlimit:'max'});
+  const params=new URLSearchParams({origin:'*',action:'query',format:'json',formatversion:'2',generator:'search',gsrsearch:q+' '+media,gsrnamespace:'0',gsrlimit:'16',prop:'extracts|pageimages|langlinks|pageprops',ppprop:'wikibase_item',piprop:'thumbnail',pithumbsize:'420',pilicense:'any',lllang:lang==='en'?'uk':'en',exintro:'1',explaintext:'1',exchars:'460',exlimit:'max'});
   const data=await getJSON('https://'+lang+'.wikipedia.org/w/api.php?'+params);
   if(data.error)throw Error('Wikipedia query failed');
   return (data.query?.pages||[]).sort((a,b)=>a.index-b.index).flatMap((page,i)=>{
@@ -113,7 +113,7 @@ async function wiki(q,lang){
     const anime=/аніме|аниме|anime/i.test(identity), series=/телесеріал|серіал|телесериал|сериал|television series|tv series|web series|miniseries/i.test(identity), film=/фільм|фильм|кінострічк|кинокартин|\bfilm\b|\bmovie\b/i.test(identity);
     if(!matches({name,alias:translation},q)||(!anime&&!series&&!film)||/значення\)|disambiguation\)|значения\)|list of|список /i.test(name))return [];
     const format=anime?'Аніме':series?'Серіали':'Фільми';
-    return [{id:'wiki-'+lang+'-'+Number(page.pageid),name:safe(name),alias:safe(translation),image:imageURL(page.thumbnail?.source),format,genre:'',minutes:null,meta:(anime?'Аніме':series?'Серіал':'Фільм')+' · Вікіпедія',desc:'Деталі тайтлу доступні у статті Вікіпедії.',source:'https://'+lang+'.wikipedia.org/?curid='+Number(page.pageid),sourceName:'Вікіпедія',...art(i)}];
+    return [{id:'wiki-'+lang+'-'+Number(page.pageid),name:safe(name),alias:safe(translation),wikidata:page.pageprops?.wikibase_item,image:imageURL(page.thumbnail?.source),format,genre:'',minutes:null,meta:(anime?'Аніме':series?'Серіал':'Фільм')+' · Вікіпедія',desc:'Деталі тайтлу доступні у статті Вікіпедії.',source:'https://'+lang+'.wikipedia.org/?curid='+Number(page.pageid),sourceName:'Вікіпедія',...art(i)}];
   });
 }
 async function maze(q){
@@ -144,6 +144,24 @@ async function cinemeta(query,type,alias){
   });
 }
 
+
+async function fillMissingPosters(results,version){
+ const missing=results.filter(item=>!item.image&&/^Q\d+$/.test(item.wikidata||''));
+ const ids=[...new Set(missing.map(item=>item.wikidata))].slice(0,20);
+ if(!ids.length)return;
+ const params=new URLSearchParams({origin:'*',action:'wbgetentities',format:'json',props:'claims',ids:ids.join('|')});
+ try{
+  const data=await getJSON('https://www.wikidata.org/w/api.php?'+params);
+  if(version!==requestNumber)return;
+  for(const item of missing){
+   const imdb=data.entities?.[item.wikidata]?.claims?.P345?.find(claim=>claim.rank!=='deprecated')?.mainsnak?.datavalue?.value;
+   if(typeof imdb==='string')item.image=imdbPoster(imdb);
+  }
+  try{localStorage.setItem('kadrlist-details-v1',JSON.stringify([...external.values()].slice(-80)));}catch{}
+  if(state.page==='catalog'||state.page==='title')render();
+ }catch{}
+}
+
 async function searchOnline(query){
   const version=++requestNumber;online=[];
   networkState=query?'Шукаємо українською, російською та англійською…':'';
@@ -163,6 +181,7 @@ async function searchOnline(query){
   try{localStorage.setItem('kadrlist-details-v1',JSON.stringify([...external.values()].slice(-80)));}catch{}
   networkState=results.every(r=>r.status==='rejected')?'Зовнішні каталоги тимчасово недоступні. Показуємо збіги зі списку Кадрліста.':'';
   if(state.page==='catalog')render();
+  void fillMissingPosters(online,version);
 }
 
 const routes=['home','catalog','title','saved','profile','price','confirm','collection'];
