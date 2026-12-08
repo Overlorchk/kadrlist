@@ -74,6 +74,37 @@ dialog::backdrop{background:#0009}
 @media (min-width: 1200px){
  .grid{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
+
+.collection-grid,.pricing-grid{display:grid;gap:12px}
+.site-footer{margin-top:28px;padding-top:16px;border-top:1px solid var(--border)}
+.catalog-tools{justify-content:space-between;align-items:end}
+.catalog-tools p{margin:0 0 8px}
+.catalog-tools label{min-width:10rem;margin:0}
+.card{display:flex;flex-direction:column}
+.card small{flex:1}
+.plan-price{font-size:1.5rem;font-weight:700}
+.plan-plus{border:1px solid var(--accent)}
+.pricing-grid .plan{display:flex;flex-direction:column;margin:0}
+.pricing-grid .plan h2{margin-top:0}
+.pricing-grid .plan ul{padding-left:1.25rem;flex:1}
+.plan-action{transition:opacity .16s ease,background-color .16s ease}
+@media (min-width:740px) and (hover:hover) and (pointer:fine){
+ .plan-plus .plan-action{opacity:0}
+ .plan-plus:hover .plan-action,.plan-plus:focus-within .plan-action{opacity:1}
+}
+@media (prefers-reduced-motion:reduce){.plan-action{transition:none}}
+.title-facts{display:flex;gap:12px 24px;flex-wrap:wrap}
+.title-facts dt{font-size:.875rem;color:var(--muted)}
+.title-facts dd{margin:0}
+.check-label{display:flex;align-items:center;gap:8px;color:var(--ink);min-height:44px}
+.check-label input{width:20px;min-height:20px;accent-color:var(--accent)}
+.skeleton div{aspect-ratio:2/3;background:#303248;border-radius:8px}
+.skeleton span{display:block;height:18px;margin:10px 0;background:#303248;border-radius:5px}
+.skeleton span:last-child{width:65%;height:36px}
+@media (min-width:740px){
+ .collection-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .pricing-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-width:900px;gap:20px}
+}
 </style>
 </head><body><div class="app">
 <header><button class="brand" data-go="home"><span aria-hidden="true">▶</span>Кадрліст</button><button class="btn" data-go="catalog">Пошук</button></header>
@@ -359,7 +390,7 @@ function render(){
   content='<h1>Профіль</h1><section class="panel"><h2>Регіон перегляду</h2><label>Регіон<select id="region">'+options(['Україна','Польща'],state.region)+'</select></label></section><section class="panel"><h2>Сповіщення</h2><label class="check-label"><input type="checkbox" id="alerts"'+(state.alerts?' checked':'')+'> Сповіщати про доступність</label><p class="muted">Налаштування зберігається в цьому браузері. У прототипі сповіщення не надсилаються.</p></section><section class="plan"><h2>Поточний тариф — Базовий</h2><p class="muted">Каталог, пошук і список «На потім».</p><button class="btn primary" data-go="price">Переглянути тарифи</button></section>';
  }
  if(state.page==='price'){
-  content='<h1>Тарифи</h1><p class="muted">Демонстраційні тарифи без оплати.</p><div class="tabs"><button class="btn '+(state.period==='month'?'active':'')+'" data-period="month">Щомісяця</button><button class="btn '+(state.period==='year'?'active':'')+'" data-period="year">Щороку</button></div><section class="plan"><h2>Базовий</h2><p>0 грн</p><p class="muted">Каталог, фільтри та список «На потім».</p><button class="btn wide" data-go="catalog">Почати безкоштовно</button></section><section class="plan"><h2>Плюс</h2><p><strong>'+(state.period==='year'?'699 грн / рік':'79 грн / місяць')+'</strong></p><p class="muted">Власні добірки, експорт і сповіщення.</p><button class="btn primary wide" data-go="confirm">Спробувати 14 днів</button></section>';
+  content='<h1>Тарифи</h1><p class="muted">Демонстраційні тарифи без оплати.</p><div class="tabs"><button class="btn '+(state.period==='month'?'active':'')+'" data-period="month">Щомісяця</button><button class="btn '+(state.period==='year'?'active':'')+'" data-period="year">Щороку</button></div><div class="pricing-grid"><section class="plan"><h2>Базовий</h2><p class="plan-price">0 грн</p><ul><li>Каталог, пошук і фільтри</li><li>Готові добірки</li><li>Список «На потім»</li></ul><button class="btn wide" data-go="catalog">Почати безкоштовно</button></section><section class="plan plan-plus"><h2>Плюс</h2><p class="plan-price"><strong>'+(state.period==='year'?'699 грн / рік':'79 грн / місяць')+'</strong></p><ul><li>Усі функції базового тарифу</li><li>Власні добірки</li><li>Експорт списку й сповіщення</li></ul><button class="btn primary wide plan-action" data-go="confirm">Спробувати 14 днів</button></section></div>';
  }
  if(state.page==='confirm'){
   content='<section class="panel"><h1>План Плюс</h1><p>Вибрано пробний період на 14 днів.</p><p class="muted">Після нього: '+(state.period==='year'?'699 грн на рік':'79 грн на місяць')+'. Це демонстраційний екран.</p><button class="btn primary" data-go="profile">До профілю</button></section>';
@@ -388,7 +419,7 @@ function filters(form){
  const data=new FormData(form); state.format=data.get('format'); state.genre=data.get('genre'); state.limit=data.get('limit');
 }
 let searchTimer;
-function setSearchQuery(value){state.q=String(value||'').trim().slice(0,120);state.format='Усе';state.genre='Усі жанри';state.limit='Будь-яка';}
+function setSearchQuery(value){state.q=String(value||'').trim().slice(0,120);}
 document.addEventListener('input',event=>{
  if(!event.target.matches('#search input'))return;
  clearTimeout(searchTimer);
@@ -404,15 +435,30 @@ document.addEventListener('submit',event=>{
  const form=event.target;
  if(!['pick','filter','search'].includes(form.id))return;
  event.preventDefault();
- if(form.id==='pick'){filters(form);state.q='';online=[];networkState='';requestNumber++;go('catalog');}
+ if(form.id==='pick'){filters(form);clearQuery();go('catalog');}
  if(form.id==='search'){clearTimeout(searchTimer);setSearchQuery(new FormData(form).get('query'));searchOnline(state.q);}
- if(form.id==='filter'){filters(form);render();}
+ if(form.id==='filter'){filters(form);render();view.querySelector('[data-filter]').focus();}
 });
-document.addEventListener('change',e=>{if(e.target.id==='region'){state.region=e.target.value;render();}});
+document.addEventListener('change',event=>{
+ const field=event.target;
+ if(field.id==='region'){state.region=field.value;savePreferences();render();view.querySelector('#region').focus();}
+ if(field.id==='alerts'){state.alerts=field.checked;savePreferences();}
+ if(field.id==='sort'&&Object.hasOwn(sortOptions,field.value)){state.sort=field.value;render();view.querySelector('#sort').focus();}
+});
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  const d=b.dataset;
  if(d.go){go(d.go);return;}
+ if(d.collection&&Object.hasOwn(collections,d.collection)){state.collection=d.collection;go('collection');return;}
+ if('useCollection' in d){
+  const {format,genre,limit}=collections[state.collection];
+  Object.assign(state,{format,genre,limit});clearQuery();go('catalog');return;
+ }
+ if(d.clearFilter){
+  const defaults={format:'Усе',genre:'Усі жанри',limit:'Будь-яка'};
+  if(Object.hasOwn(defaults,d.clearFilter))state[d.clearFilter]=defaults[d.clearFilter];
+  render();view.querySelector('[data-filter]').focus();return;
+ }
  if(d.item){state.id=d.item;go('title');return;}
  if(d.save){const exists=!!library[d.save];change(d.save,exists?null:'later',exists?'Прибрано зі списку':'Додано до списку');return;}
  if(d.watch){const watched=library[d.watch]==='watched';change(d.watch,watched?'later':'watched',watched?'Повернено на потім':'Позначено як переглянутий');return;}
@@ -423,9 +469,16 @@ document.addEventListener('click',e=>{
  if(d.format){state.format=d.format;render();return;}
  if('filter' in d){view.querySelector('dialog').showModal();return;}
  if('close' in d){view.querySelector('dialog').close();return;}
- if('reset' in d){state.format='Усе';state.genre='Усі жанри';state.limit='Будь-яка';state.q='';online=[];networkState='';requestNumber++;render();}
+ if('reset' in d){state.format='Усе';state.genre='Усі жанри';state.limit='Будь-яка';render();view.querySelector('[data-filter]').focus();}
 });
-function readRoute(){const page=location.hash.slice(1);state.page=routes.includes(page)?page:'home';state.notice='';state.undo=null;render();}
+function readRoute(){
+ const [page,identifier]=location.hash.slice(1).split('/');
+ state.page=routes.includes(page)?page:'home';
+ if(page==='collection')state.collection=Object.hasOwn(collections,identifier)?identifier:'short';
+ if(page==='title')state.id=getTitle(identifier)?identifier:'interstellar';
+ state.notice='';state.undo=null;render();
+ if(page==='title')void loadTitleInfo(getTitle(state.id)||items[0]);
+}
 window.addEventListener('popstate',readRoute);
 readRoute();
 </script></body></html>
