@@ -105,6 +105,12 @@ dialog::backdrop{background:#0009}
  .collection-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
  .pricing-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-width:900px;gap:20px}
 }
+
+.competitors-grid{display:grid;gap:12px}
+.competitors-grid .panel{margin:0}
+.competitors-grid h3{margin:0 0 8px}
+.competitors-grid h3 a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+@media (min-width:740px){.competitors-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 </head><body><div class="app">
 <header><button class="brand" data-go="home"><span aria-hidden="true">▶</span>Кадрліст</button><button class="btn" data-go="catalog">Пошук</button></header>
@@ -114,6 +120,28 @@ dialog::backdrop{background:#0009}
 <main id="view"></main>
 </div><script>
 const items=[];
+const genreLabels={action:'Бойовик',animation:'Анімація',comedy:'Комедія',crime:'Кримінал',drama:'Драма',family:'Сімейний',fantasy:'Фентезі',horror:'Жахи',mystery:'Детектив',romance:'Романтика','sci-fi':'Фантастика',thriller:'Трилер',adventure:'Пригоди',documentary:'Документальний',history:'Історичний'};
+const localGenres={
+ interstellar:['adventure','drama','sci-fi'],inception:['action','adventure','sci-fi','thriller'],titanic:['drama','romance','history'],
+ shrek:['adventure','animation','comedy','family','fantasy'],avatar:['action','adventure','sci-fi'],dune:['adventure','drama','sci-fi'],
+ matrix:['action','sci-fi'],homealone:['comedy','family'],breakingbad:['crime','drama','thriller'],strangerthings:['drama','fantasy','horror','mystery','sci-fi'],
+ got:['action','adventure','drama','fantasy'],wednesday:['comedy','fantasy','mystery'],friends:['comedy','romance'],sherlock:['crime','drama','mystery'],
+ naruto:['action','adventure','animation','fantasy'],aot:['action','adventure','animation','drama'],deathnote:['animation','crime','mystery','thriller'],
+ onepiece:['action','adventure','animation','fantasy'],darkknight:['action','crime','drama'],bettercallsaul:['crime','drama'],
+ office:['comedy'],house:['drama','mystery'],peaky:['crime','drama','history'],fellowship:['adventure','drama','fantasy']
+};
+function genresFor(item){
+ const tags=localGenres[item.id]||item.genres||[];
+ const labels=tags.map(tag=>String(tag).toLowerCase().replace(/^science fiction$/,'sci-fi')).filter(tag=>Object.hasOwn(genreLabels,tag)).map(tag=>genreLabels[tag]);
+ return [...new Set(labels.length?labels:item.genre?[item.genre]:[])];
+}
+const competitors=[
+ ['IMDb','https://www.imdb.com/search/','Пошук за жанром, типом і роком.','Великий каталог із багатьма параметрами пошуку.'],
+ ['JustWatch','https://www.justwatch.com/','Пошук платформ для перегляду.','Доступність залежить від обраної країни.'],
+ ['Letterboxd','https://letterboxd.com/','Щоденник переглядів і тематичні списки.','Основний фокус — кіно та відгуки глядачів.'],
+ ['Trakt','https://trakt.tv/','Облік запланованих і завершених переглядів.','Основний сценарій — ведення історії переглядів.'],
+ ['AniList','https://anilist.co/search/anime','Пошук аніме за сезоном і форматом.','Каталог спеціалізується на аніме та манзі.']
+];
 
 const palette=[['#563544','#F2A678','#282036'],['#253D63','#8FBBD5','#14283F'],['#453365','#BCA6FF','#241934']];
 function art(i){const [tone,orb,shade]=palette[i%palette.length];return {tone,orb,shade};}
@@ -178,7 +206,7 @@ async function wiki(q,lang,titleOnly=false){
 }
 async function maze(q){
   const results=await getJSON('https://api.tvmaze.com/search/shows?q='+encodeURIComponent(q));
-  return results.slice(0,10).filter(({show})=>matches({name:show.name},q)).map(({show},i)=>({id:'tvmaze-'+Number(show.id),name:safe(show.name),imdb:show.externals?.imdb,image:imageURL(show.image?.medium||show.image?.original),format:show.type==='Anime'?'Аніме':'Серіали',genre:'',minutes:show.averageRuntime||show.runtime||null,meta:(show.type==='Anime'?'Аніме':'Серіал')+(show.premiered?' · '+safe(show.premiered.slice(0,4)):'')+' · TVmaze',desc:'Відкрий картку у TVmaze для опису та списку епізодів.',source:'https://www.tvmaze.com/shows/'+Number(show.id),sourceName:'TVmaze',...art(i)}));
+  return results.slice(0,10).filter(({show})=>matches({name:show.name},q)).map(({show},i)=>({id:'tvmaze-'+Number(show.id),name:safe(show.name),imdb:show.externals?.imdb,image:imageURL(show.image?.medium||show.image?.original),format:show.type==='Anime'?'Аніме':'Серіали',genres:Array.isArray(show.genres)?show.genres:[],minutes:show.averageRuntime||show.runtime||null,meta:(show.type==='Anime'?'Аніме':'Серіал')+(show.premiered?' · '+safe(show.premiered.slice(0,4)):'')+' · TVmaze',desc:'Відкрий картку у TVmaze для опису та списку епізодів.',source:'https://www.tvmaze.com/shows/'+Number(show.id),sourceName:'TVmaze',...art(i)}));
 }
 
 async function cinemeta(query,type,alias){
@@ -200,7 +228,7 @@ async function cinemeta(query,type,alias){
     const genre=(Array.isArray(entry.genres)?entry.genres:[]).map(value=>String(value).toLowerCase());
     const format=type==='movie'?'Фільми':genre.includes('anime')?'Аніме':'Серіали';
     const runtime=String(entry.runtime||'').match(/^\d{1,3}(?=\s*(?:min|$))/i)?.[0];
-    return [{id:'imdb-'+id,name:safe(name),image:imageURL(entry.poster)||imdbPoster(id),alias:safe(isId?id:alias!==query?alias:''),format,genre:genre.includes('comedy')?'Комедія':genre.includes('adventure')?'Пригоди':'',minutes:runtime?Number(runtime):null,meta:(format==='Фільми'?'Фільм':format==='Аніме'?'Аніме':'Серіал')+(year?' · '+year:'')+' · Cinemeta',desc:'Докладні відомості про тайтл можна відкрити в IMDb.',source:'https://www.imdb.com/title/'+id+'/',sourceName:'IMDb',...art(i)}];
+    return [{id:'imdb-'+id,name:safe(name),image:imageURL(entry.poster)||imdbPoster(id),alias:safe(isId?id:alias!==query?alias:''),format,genres:genre,minutes:runtime?Number(runtime):null,meta:(format==='Фільми'?'Фільм':format==='Аніме'?'Аніме':'Серіал')+(year?' · '+year:'')+' · Cinemeta',desc:'Докладні відомості про тайтл можна відкрити в IMDb.',source:'https://www.imdb.com/title/'+id+'/',sourceName:'IMDb',...art(i)}];
   });
 }
 
@@ -264,7 +292,7 @@ const collections={
  series:{name:'Серіали',description:'Серіали, з яких можна почати новий перегляд.',format:'Серіали',genre:'Усі жанри',limit:'Будь-яка'}
 };
 const sortOptions={relevance:'За відповідністю',name:'За назвою',runtime:'Спочатку коротші'};
-function passesFilters(it,filters){return (filters.format==='Усе'||it.format===filters.format)&&(filters.genre==='Усі жанри'||it.genre===filters.genre)&&(filters.limit==='Будь-яка'||(it.minutes&&it.minutes<=Number(filters.limit)));}
+function passesFilters(it,filters){return (filters.format==='Усе'||it.format===filters.format)&&(filters.genre==='Усі жанри'||genresFor(it).includes(filters.genre))&&(filters.limit==='Будь-яка'||(it.minutes&&it.minutes<=Number(filters.limit)));}
 function filterChips(){
  const filters=[['format','Усе',state.format],['genre','Усі жанри',state.genre],['limit','Будь-яка','До '+state.limit+' хв']];
  const chips=filters.filter(([key,def])=>state[key]!==def).map(([key,,label])=>'<button class="btn" data-clear-filter="'+key+'" aria-label="Зняти фільтр: '+safe(label)+'">'+safe(label)+' ×</button>');
@@ -293,7 +321,7 @@ async function loadTitleInfo(it){
 }
 function titleFacts(it){
  const info=titleInfo.get(itemImdb(it));
- const genre=it.genre||info?.genres?.join(', ');
+ const genre=genresFor(it).join(', ')||info?.genres?.join(', ');
  const year=info?.year||it.meta.match(/\b(?:18|19|20)\d{2}\b/)?.[0];
  const runtime=it.minutes||info?.runtime;
  return [['Рік',year],['Жанр',genre],['Тривалість',runtime?runtime+' хв':'']].filter(([,v])=>v).map(([label,v])=>'<div><dt>'+label+'</dt><dd>'+v+'</dd></div>').join('');
@@ -305,8 +333,8 @@ function safe(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 function options(vals,current){return vals.map(v=>'<option'+(v===current?' selected':'')+'>'+v+'</option>').join('');}
 function fields(isHome=false){
  return '<label>Формат<select name="format">'+options(['Усе','Фільми','Серіали','Аніме'],isHome?'Фільми':state.format)+'</select></label>'
- +'<label>Жанр<select name="genre">'+options(['Усі жанри','Комедія','Пригоди'],isHome?'Комедія':state.genre)+'</select></label>'
- +'<label>Тривалість<select name="limit">'+options(['Будь-яка','60','100'],isHome?'100':state.limit).replace('>60<',' value="60">До 60 хв<').replace('>100<',' value="100">До 100 хв<')+'</select></label>';
+ +'<label>Жанр<select name="genre">'+options(['Усі жанри',...Object.values(genreLabels).sort((a,b)=>a.localeCompare(b,'uk'))],isHome?'Комедія':state.genre)+'</select></label>'
+ +'<label>Тривалість<select name="limit">'+['Будь-яка','60','100','200'].map(value=>'<option value="'+value+'"'+(value===(isHome?'100':state.limit)?' selected':'')+'>'+(value==='Будь-яка'?value:'До '+value+' хв')+'</option>').join('')+'</select></label>';
 }
 
 const knownImdb={interstellar:'tt0816692',inception:'tt1375666',titanic:'tt0120338',shrek:'tt0126029',avatar:'tt0499549',dune:'tt1160419',matrix:'tt0133093',homealone:'tt0099785',breakingbad:'tt0903747',strangerthings:'tt4574334',got:'tt0944947',wednesday:'tt13443470',friends:'tt0108778',sherlock:'tt1475582',naruto:'tt0409591',aot:'tt2560140',deathnote:'tt0877057',onepiece:'tt0388629',darkknight:'tt0468569',bettercallsaul:'tt3032476',office:'tt0386676',house:'tt0412142',peaky:'tt2442560',fellowship:'tt0120737'};
@@ -363,7 +391,7 @@ function render(){
   content='<section class="hero"><h1>Знайди, що дивитися сьогодні</h1><p>Підбери фільм чи серіал за жанром і часом або знайди знайому назву в каталозі.</p><form id="pick">'+fields(true)+'<button class="btn primary wide">Показати варіанти</button></form></section><h2>Популярне зараз</h2>'+grid(['shrek','homealone','breakingbad','strangerthings'].map(getTitle))+'<h2>Добірки</h2><div class="collection-grid">'+Object.entries(collections).map(([key,it])=>'<button class="btn wide" data-collection="'+key+'">'+it.name+'</button>').join('')+'</div><footer class="row site-footer"><button class="btn" data-go="about">Про проєкт</button><button class="btn" data-go="price">Тарифи</button></footer>';
  }
  if(state.page==='about'){
-  content='<section class="hero"><h1>Про Кадрліст</h1><p>Кадрліст — навчальний UX/UI-проєкт для пошуку й підбору фільмів і серіалів. Він допомагає знайти назву, зберегти її та перевірити, де доступний перегляд.</p><button class="btn primary" data-go="catalog">Відкрити каталог</button></section><section class="panel"><h2>Що можна зробити</h2><ul><li>Підібрати фільм за жанром і тривалістю.</li><li>Знайти фільм чи серіал українською, російською або англійською.</li><li>Зібрати список «На потім» і позначити переглянуте.</li></ul></section>';
+  content='<section class="hero"><h1>Про Кадрліст</h1><p>Кадрліст — навчальний UX/UI-проєкт для пошуку й підбору фільмів і серіалів. Він допомагає знайти назву, зберегти її та перевірити, де доступний перегляд.</p><button class="btn primary" data-go="catalog">Відкрити каталог</button></section><section class="panel"><h2>Що можна зробити</h2><ul><li>Підібрати фільм за жанром і тривалістю.</li><li>Знайти фільм чи серіал українською, російською або англійською.</li><li>Зібрати список «На потім» і позначити переглянуте.</li></ul></section><section aria-labelledby="competitors-title"><h2 id="competitors-title">Посилання на сайти конкурентів</h2><p class="muted">П’ять сервісів, які порівнювали в лабораторній № 2.</p><div class="competitors-grid">'+competitors.map(([name,url,strength,scope])=>'<article class="panel"><h3><a class="title-link" href="'+url+'" target="_blank" rel="noopener noreferrer">'+name+' ↗</a></h3><p>'+strength+'</p><p class="muted">'+scope+'</p></article>').join('')+'</div></section>';
  }
  if(state.page==='catalog'){
   const results=unique([...items,...online].filter(it=>passesFilters(it,state)&&(!items.includes(it)||matches(it,state.q.replace(/\s*\(?(?:18|19|20)\d{2}\)?$/, '').trim()))));
@@ -379,7 +407,9 @@ function render(){
  if(state.page==='title'){
   const it=getTitle(state.id)||items[0];
   const facts=titleFacts(it);
-  const similar=items.filter(candidate=>candidate.format===it.format&&itemImdb(candidate)!==itemImdb(it)&&candidate.name!==it.name).sort((a,b)=>Number(b.genre===it.genre)-Number(a.genre===it.genre)).slice(0,3);
+  const tags=genresFor(it);
+  const relatedScore=candidate=>genresFor(candidate).filter(genre=>tags.includes(genre)).length;
+  const similar=items.filter(candidate=>candidate.format===it.format&&itemImdb(candidate)!==itemImdb(it)&&candidate.name!==it.name).sort((a,b)=>relatedScore(b)-relatedScore(a)).slice(0,3);
   content='<button class="btn" data-go="catalog">← Каталог</button><div class="detail"><div class="poster" '+poster(it)+'>'+posterImage(it)+'</div><div><h1>'+it.name+'</h1><p class="muted">'+it.meta+'</p></div></div><button class="btn primary wide" data-save="'+it.id+'">'+(library[it.id]?'Збережено':'На потім')+'</button><h2>Про тайтл</h2>'+(facts?'<dl class="title-facts">'+facts+'</dl>':'')+'<p>'+(titleInfo.get(itemImdb(it))?.description||it.desc)+'</p><div class="row">'+trailerLink(it)+'</div>'+(it.source?'<p><a class="btn" href="'+it.source+'" target="_blank" rel="noopener noreferrer">Джерело: '+it.sourceName+'</a></p>':'')+'<section class="panel"><h2>Де дивитися</h2><label>Регіон<select id="region">'+options(['Україна','Польща'],state.region)+'</select></label><div class="row">'+watchLink(it,'Де дивитися','btn primary wide')+'</div><p class="muted">Доступність залежить від країни та сервісу.</p></section>'+(similar.length?'<h2>Також у цьому форматі</h2>'+grid(similar):'');
  }
  if(state.page==='saved'){
